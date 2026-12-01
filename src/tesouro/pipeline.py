@@ -421,6 +421,29 @@ def _modo_hoje(opcoes):
 
     print("modo: hoje -- %s" % _EXPLICACAO["hoje"])
 
+    # O DOLAR ENTRA AQUI, ANTES DO LACO.
+    #
+    # Em 01/12/2026 o e-mail de oferta saiu as 10:36 com a linha do dolar EM
+    # BRANCO: o modo hoje nunca coletava cambio, e o DV01 em USD -- que ela
+    # pediu com todas as letras -- simplesmente nao existia no corpo.
+    #
+    # Chamar todo dia e barato e nao estraga a serie: a primeira gravacao do
+    # dia vence e o arquivo nunca e reescrito, que foi o pedido dela em
+    # 29/10/2026 ("nao queremos mudar a serie para tras").
+    try:
+        from . import fetch_cambio
+
+        _caminho, _dolar = fetch_cambio.guardar()
+        print("   d\u00f3lar: %s de %s = %s"
+              % (_dolar["fonte"], _dolar["data_da_cotacao"], _dolar["taxa"]))
+    except Exception as erro:            # noqa: BLE001
+        # SEM DOLAR O E-MAIL AINDA SERVE. A tabela em R$ milhoes e o que
+        # importa; a conversao e uma linha embaixo dela. Derrubar a rodada do
+        # dia de leilao por causa do cambio seria trocar o e-mail inteiro por
+        # nada.
+        print("   d\u00f3lar N\u00c3O veio (%s)" % erro)
+        print("   o e-mail sai sem a convers\u00e3o em USD.")
+
     enviar = None
     if not ensaio:
         from . import envio

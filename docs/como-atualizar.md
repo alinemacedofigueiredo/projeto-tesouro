@@ -372,27 +372,42 @@ coisa que nunca saiu.
 Agora a prova é **a pasta Enviados**, e não o retorno do `Send()`: ele procura o
 assunto lá dentro e, se não achar, avisa que não saiu e **não marca o dia**.
 
-#### O resultado pode sair no site antes de sair na API
+#### O cache que fazia o laço nunca ver o resultado
 
-Também de 05/11/2026: o resultado foi publicado **às 11h45** e, às **12:00:08**
-— o último pedido do laço, no prazo — a API ainda devolvia os 4.708 leilões
-de sempre e **nenhuma linha daquele dia**. O laço fez o certo: não mandou um
-DV01 menor do que o colocado. Mas o prazo das 12h foi calibrado contra a hora
-em que **você** vê o resultado, e o programa lê **outra fonte, mais lenta**.
+**Consertado em 01/12/2026, e vale ler porque foi o defeito mais bem
+disfarçado que este projeto teve.**
 
-Enquanto não soubermos de quanto é esse atraso, **o e-mail de resultado pode
-não sair em dia nenhum**, sem que nada esteja quebrado. Se faltar, o caminho é
-montar à mão depois que a API publicar:
+`api_leiloes.buscar()` guarda a resposta de cada endpoint em memória, **por
+processo**. Isso é de propósito: numa rodada de atualização, o mesmo endpoint
+é lido por várias etapas e não faz sentido baixar 2,3 MB três vezes.
 
-    python -m tesouro.pipeline --modo hoje --ensaio
+Mas o modo de dia de leilão **é um processo que roda horas**. Ele baixava o
+histórico às 10h40 e, dali até o prazo, cada “pergunta” devolvia os mesmos
+bytes. Podia esperar a noite inteira e nunca veria o resultado.
 
-Enquanto segura, ele vai dizendo na tela quais vértices estão faltando — não
-só no fim. Se às 11h50 ele está esperando a NTN-B 2045, você sabe às 11h50.
+**O que fez isso passar por certo:** o arquivo em `data/raw/` era reescrito a
+cada volta, com **mtime novo e conteúdo velho**. Quem olhasse a hora do arquivo
+veria “perguntou às 12:00” e concluiria que a API não tinha publicado.
 
-A trava do reenvio é um arquivo por (dia, tipo, estágio) em
-`data/raw/emails_enviados/`, e a marca só é gravada **depois** que o envio volta
-sem erro. Marcar antes trocaria "mandei duas vezes" por "nunca mandei e achei
-que tinha" — o primeiro se percebe, o segundo não.
+**A medida que decidiu, em 01/12/2026:**
+
+| | Registros | De 01/12 |
+|---|---|---|
+| A API ao vivo, 11:58:06 | **4.748** | **4** |
+| O arquivo gravado pelo laço, 12:00:01 | **4.744** | **0** |
+
+Quatro de diferença: exatamente os quatro vértices do dia.
+
+**O conserto:** `esquece()` passou a aceitar quais endpoints limpar, e o laço
+limpa **antes** de cada pergunta — só o `editais` (0 KB) enquanto espera a
+oferta, os dois na janela do resultado. Limpar tudo a cada volta desfaria a
+economia do histórico carregado uma vez.
+
+**O que isto corrige no que estava escrito aqui antes:** esta seção dizia que
+a API publicava depois das 12h e que o prazo de meio-dia estava calibrado
+contra a fonte errada. **As duas coisas eram falsas.** O prazo dela sempre
+esteve certo — resultado às 11h45, tenta até meio-dia. Quem não perguntava
+era o programa.
 
 ## O que este projeto NÃO faz sozinho
 

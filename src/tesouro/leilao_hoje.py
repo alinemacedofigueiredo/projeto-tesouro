@@ -504,6 +504,29 @@ def _procura_na_api(dia, so_edital=False):
     achado = set()
     _falhas_da_busca.clear()
 
+    # PERGUNTAR DE VERDADE, E NAO AO CACHE.
+    #
+    # api_leiloes.buscar() guarda a resposta de cada endpoint por PROCESSO, e
+    # este laco e um processo que roda horas. Sem esta linha ele baixava o
+    # historico as 10:40 e, dali ate o prazo, cada "pergunta" devolvia os
+    # mesmos bytes -- podia esperar a noite inteira e nunca veria o resultado.
+    # O arquivo era reescrito com mtime novo e conteudo velho, o que fazia a
+    # prova parecer boa.
+    #
+    # ACONTECEU DUAS VEZES, 05/11 e 01/12/2026, e nas duas eu culpei a API do
+    # Tesouro por atraso. Em 01/12 deu para medir: a API tinha os quatro
+    # vertices as 11:58:06, e o arquivo gravado pelo laco as 12:00:01 tinha
+    # 4.744 registros contra 4.748 da API -- exatamente os quatro que faltavam.
+    #
+    # LIMPA SO O QUE VAI PERGUNTAR. Na janela da oferta, o editais, que pesa
+    # 0 KB. O historico de resultados, de 2,3 MB, fica onde esta -- e a
+    # economia que ela desenhou em 05/11: "ai a busca do loop fica leve e
+    # rapida".
+    if so_edital:
+        api_leiloes.esquece("editais")
+    else:
+        api_leiloes.esquece("editais", "resultados")
+
     # A COLETA FALA BAIXO AQUI, e so aqui.
     #
     # do_edital e rodar imprimem o relatorio inteiro da coleta -- quantas

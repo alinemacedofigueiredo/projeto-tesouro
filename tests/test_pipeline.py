@@ -1358,3 +1358,70 @@ def test_a_coleta_NAO_ESCREVE_em_data_raw_durante_os_testes(monkeypatch, tmp_pat
         "a coleta mexeu em data/raw durante o teste: %s. Toda acao de coleta "
         "precisa de stub em _stub_gravacoes -- ver os comentarios do helper."
         % mexidos)
+
+
+# ------------------------------------------- o dolar no modo "leilao hoje"
+#
+# EM 01/12/2026 O E-MAIL DE OFERTA SAIU COM A LINHA DO DOLAR EM BRANCO. O modo
+# hoje nunca coletava cambio: a coleta do dolar morava no bloco de coleta dos
+# outros modos, e o modo hoje nao passa por lah. O DV01 em USD -- que ela pediu
+# com todas as letras em 29/10/2026 -- simplesmente nao existia no corpo.
+#
+# Ninguem percebeu porque a tabela em R$ milhoes estava inteira e certa. O
+# numero que falta nao destoa: e o "plausivel e errado" na sua forma mais
+# barata, uma linha vazia num canto.
+
+
+def _opcoes_do_hoje(monkeypatch, para="", ensaio=True):
+    import argparse
+
+    from tesouro import leilao_hoje
+
+    # Sem destinatario de verdade: o arquivo real tem o e-mail dela, e teste
+    # que le a lista da mesa e teste que um dia manda para a mesa.
+    monkeypatch.setattr(leilao_hoje, "destinatarios", lambda *a, **k: [])
+    monkeypatch.setattr(leilao_hoje, "espera_e_despacha", lambda *a, **k: [])
+    return argparse.Namespace(para=para, ensaio=ensaio, modo="hoje")
+
+
+def _dolar_de_mentira(monkeypatch, explode=False):
+    from tesouro import fetch_cambio
+
+    chamadas = []
+
+    def guardar(*a, **k):
+        chamadas.append((a, k))
+        if explode:
+            raise ConnectionError("a PTAX nao respondeu")
+        return pathlib.Path("dolar.json"), {
+            "fonte": "PTAX", "data_da_cotacao": "2026-11-30", "taxa": 5.5501}
+
+    monkeypatch.setattr(fetch_cambio, "guardar", guardar)
+    return chamadas
+
+
+def test_o_modo_hoje_COLETA_O_DOLAR(monkeypatch, capsys):
+    opcoes = _opcoes_do_hoje(monkeypatch)
+    chamadas = _dolar_de_mentira(monkeypatch)
+
+    pipeline._modo_hoje(opcoes)
+
+    assert chamadas, "o modo hoje nao coletou o dolar"
+    saida = capsys.readouterr().out
+    assert "5.5501" in saida or "5,5501" in saida, saida
+    assert "PTAX" in saida, "nao diz de que fonte veio"
+
+
+def test_DOLAR_QUE_FALHA_nao_derruba_o_dia_de_leilao(monkeypatch, capsys):
+    """A tabela em R$ milhoes e o e-mail; a conversao e uma linha embaixo dela.
+    Derrubar a rodada do dia de leilao por causa do cambio seria trocar o
+    e-mail inteiro por nada -- e o dia de leilao nao tem segunda chance."""
+    opcoes = _opcoes_do_hoje(monkeypatch)
+    _dolar_de_mentira(monkeypatch, explode=True)
+
+    codigo = pipeline._modo_hoje(opcoes)
+
+    assert codigo == 0, "a falha do dolar derrubou o modo hoje"
+    saida = capsys.readouterr().out
+    assert "lar N" in saida and "veio" in saida, saida
+    assert "USD" in saida, "nao avisa o que o e-mail vai perder"

@@ -116,10 +116,23 @@ def _abrir(url, timeout=TEMPO_LIMITE):
 _GUARDADO = {}
 
 
-def esquece():
+def esquece(*nomes):
     """Esvazia o guardado. Para teste, e para quem quer buscar de novo na mesma
-    rodada."""
-    _GUARDADO.clear()
+    rodada.
+
+    SEM ARGUMENTO limpa tudo. COM NOMES limpa so aqueles.
+
+    O SELETIVO EXISTE POR CAUSA DE 01/12/2026. O laco do dia de leilao roda
+    HORAS dentro de um processo so, e precisa reperguntar o edital sem jogar
+    fora o historico de 2,3 MB que ela mandou baixar uma vez -- ver
+    leilao_hoje._procura_na_api. Limpar tudo a cada volta desfaria justamente
+    a economia que ela desenhou.
+    """
+    if not nomes:
+        _GUARDADO.clear()
+        return
+    for nome in nomes:
+        _GUARDADO.pop(nome, None)
 
 
 def buscar(nome, timeout=TEMPO_LIMITE):
