@@ -1,0 +1,9 @@
+{
+  "bloomberg_falhou": "ConnectionError: o terminal Bloomberg nao esta atendendo nesta maquina; usando a PTAX",
+  "buscado_em": "2026-12-01T12:07:34",
+  "data_da_cotacao": "2026-11-30",
+  "data_do_leilao": "2026-12-01",
+  "fonte": "PTAX",
+  "hora_da_cotacao": "13:07:36.316876",
+  "taxa": 5.5501
+}
