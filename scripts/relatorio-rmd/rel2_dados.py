@@ -184,6 +184,24 @@ _, _, RITMO25 = ritmo("2025-01-01", "2025-12-31")
 print("   vendas liquidas: ate 31/10 %.1f | ate 26/11 %.1f (%d semanas,"
       " %.1f/sem) | 2025 %.1f/sem" % (VL_OUT, VL_NOV, SEM26, RITMO26, RITMO25))
 
+# serie mensal de emissao e resgate da DPMFi, MEDIDA, e conferida contra os
+# numeros do grafico do Anexo 1.3. Na primeira versao eu digitei essas series
+# lendo a camada de texto do PDF e troquei resgates por emissoes.
+PDF_EMIS = [163, 169, 65, 146, 143, 93, 201, 166, 149, 198, 211, 189, 138]
+PDF_RESG = [120, 27, 5, 213, 40, 396, 133, 31, 6, 260, 295, 186, 133]
+fu = pd.read_csv(P % "funding_por_indexador")
+fu = fu[fu.esfera == "DPMFi"]
+FLUXO = fu.pivot_table(index="data", columns="operacao",
+                       values="valor_milhoes", aggfunc="sum") / 1000
+FLUXO = FLUXO.loc["2025-10-31":OUT]
+FLUXO["liquida"] = FLUXO["emissao"] - FLUXO["resgate"]
+print("   serie mensal da DPMFi, medida contra o grafico do Anexo 1.3:")
+for i, (d_, linha) in enumerate(FLUXO.iterrows()):
+    confere("  %s emissao" % d_[:7], linha["emissao"], PDF_EMIS[i], 1.0)
+    confere("  %s resgate" % d_[:7], linha["resgate"], PDF_RESG[i], 1.0)
+confere("liquida acumulada 2026 (jan-out)",
+        FLUXO.loc["2026-01-31":OUT, "liquida"].sum(), -56.1, 0.5)
+
 # ============================================================ 3. A BANDA
 cab("3. QUANTO EMITIR POR SEMANA PARA CADA PONTO DA BANDA")
 CARREGO_MES = O["juros_ano"] / 10
@@ -344,55 +362,75 @@ def g_banda(ax):
 
 
 def g_liquida(ax):
-    """Emissao, resgate e liquida da DPMFi, mes a mes, do grafico do Anexo 1.3."""
-    emis = [120, 27, 5, 213, 40, 396, 133, 31, 6, 260, 138]
-    resg = [65, 146, 143, 93, 201, 166, 149, 198, 211, 189, 133]
-    liq = [e_ - r_ for e_, r_ in zip(emis, resg)]
-    ix = range(len(MESES))
-    ax.bar([i - 0.2 for i in ix], emis, width=0.4, color=AZUL, label="emissões")
-    ax.bar([i + 0.2 for i in ix], resg, width=0.4, color=CINZA, label="resgates")
-    ax.plot(list(ix), liq, color=VERM, lw=2, marker="o", ms=4,
-            label="líquida")
-    ax.axhline(0, color="#16191d", lw=0.8)
-    ax.set_xticks(list(ix))
-    ax.set_xticklabels(MESES, fontsize=8, rotation=45, ha="right")
+    """Emissao, resgate e liquida da DPMFi, mes a mes. Medido, nao digitado."""
+    rot = [mes_pt(d) for d in FLUXO.index]
+    ix = list(range(len(FLUXO)))
+    ax.bar([i - 0.2 for i in ix], FLUXO["emissao"].values, width=0.4,
+           color=AZUL, label="emiss\u00f5es")
+    ax.bar([i + 0.2 for i in ix], FLUXO["resgate"].values, width=0.4,
+           color=CINZA, label="resgates")
+    ax.plot(ix, FLUXO["liquida"].values, color=VERM, lw=2.2, marker="o", ms=4,
+            label="l\u00edquida do m\u00eas")
+    ax.axhline(0, color="#16191d", lw=0.9)
+    ax.set_xticks(ix)
+    ax.set_xticklabels(rot, fontsize=8, rotation=45, ha="right")
     ax.set_ylabel("R$ bi")
-    ax.annotate("vencimento da LTN 01/10:\n%s bi" % _br(LTN_OUT, 1),
-                xy=(10.2, 133), xytext=(-78, 42), textcoords="offset points",
-                fontsize=8.2, color="#16191d",
+    k = len(ix) - 1
+    ax.annotate("resgate de %s bi,\ndos quais %s\nda LTN 01/10"
+                % (_br(FLUXO["resgate"].iloc[-1], 1), _br(LTN_OUT, 1)),
+                xy=(k + 0.2, FLUXO["resgate"].iloc[-1]), xytext=(-104, 86),
+                textcoords="offset points", fontsize=8.2,
                 arrowprops=dict(arrowstyle="->", lw=1))
     ax.legend(frameon=False, fontsize=8, ncol=3, loc="upper left")
-    ax.set_title("Emissões e resgates da DPMFi (Anexo 1.3)", loc="left",
-                 fontsize=11, weight="bold")
+    ax.set_title("Emiss\u00f5es e resgates da DPMFi, m\u00eas a m\u00eas",
+                 loc="left", fontsize=11, weight="bold")
 
 
 def g_composicao(ax):
-    """As quatro participacoes contra as bandas, em tres datas."""
-    rot = {"pref": "Prefixado", "ipca": "Índice de preços",
-           "flut": "Taxa flutuante", "camb": "Câmbio"}
+    """Posicao dentro da propria banda: 0 = piso, 1 = teto.
+
+    Com o eixo em % absoluto (0 a 53) a folga de cada indicador -- que e o
+    assunto -- ocupava poucos pixels e nao se via.
+    """
+    rot = {"pref": "Prefixado", "ipca": "\u00cdndice de pre\u00e7os",
+           "flut": "Taxa flutuante", "camb": "C\u00e2mbio"}
     ks = ["pref", "ipca", "flut", "camb"]
-    y = range(len(ks))
-    for i, k in enumerate(ks):
+
+    def pos(valor, k):
         lo, hi = BANDAS[k]
-        ax.barh(i, hi - lo, left=lo, height=0.52, color=BANDA, alpha=0.18,
-                zorder=1)
-        ax.plot([lo, lo], [i - 0.26, i + 0.26], color=BANDA, lw=1.3, zorder=2)
-        ax.plot([hi, hi], [i - 0.26, i + 0.26], color=BANDA, lw=1.3, zorder=2)
-        ax.scatter(pct_set[k], i, s=46, color=CINZA, zorder=3,
+        return (valor - lo) / (hi - lo)
+
+    ax.axvspan(0, 1, color=BANDA, alpha=0.13)
+    for borda in (0, 1):
+        ax.axvline(borda, color=BANDA, lw=1.4)
+    for i, k in enumerate(ks):
+        ax.plot([pos(pct_set[k], k), pos(pct_out[k], k)], [i, i],
+                color="#d6dae0", lw=2.4, zorder=1, solid_capstyle="round")
+        ax.scatter(pos(pct_set[k], k), i, s=44, color=CINZA, zorder=3,
                    label="set/26" if i == 0 else None)
-        ax.scatter(pct_out[k], i, s=86, color=AZUL, zorder=4,
+        ax.scatter(pos(pct_hoje[k], k), i, s=52, color=VERDE, marker="D",
+                   zorder=4, label="rolado 25/11" if i == 0 else None)
+        ax.scatter(pos(pct_out[k], k), i, s=96, color=AZUL, zorder=5,
                    label="out/26 (RMD)" if i == 0 else None)
-        ax.scatter(pct_hoje[k], i, s=56, color=VERDE, marker="D", zorder=5,
-                   label="rolado 25/11" if i == 0 else None)
-        ax.text(pct_out[k], i + 0.30, "%s%%" % _br(pct_out[k]), fontsize=8.4,
-                ha="center", color=AZUL, weight="bold")
-    ax.set_yticks(list(y))
-    ax.set_yticklabels([rot[k] for k in ks], fontsize=9)
+        ax.text(pos(pct_out[k], k), i - 0.30, "%s%%" % _br(pct_out[k]),
+                fontsize=8.8, ha="center", color=AZUL, weight="bold")
+        folga = min(pct_out[k] - BANDAS[k][0], BANDAS[k][1] - pct_out[k])
+        perto = "piso" if pct_out[k] - BANDAS[k][0] < \
+            BANDAS[k][1] - pct_out[k] else "teto"
+        ax.text(1.06, i, "%s pp do %s" % (_br(folga), perto), fontsize=8.2,
+                va="center", color="#5b6470")
+    ax.set_yticks(range(len(ks)))
+    ax.set_yticklabels(["%s\n%s a %s%%" % (rot[k], _br(BANDAS[k][0], 0),
+                                           _br(BANDAS[k][1], 0)) for k in ks],
+                       fontsize=8.8)
     ax.invert_yaxis()
-    ax.set_xlabel("% do estoque do DPF; faixa em ocre e a banda do PAF 2026")
-    ax.legend(frameon=False, fontsize=8, loc="lower right", ncol=3)
-    ax.set_title("Composição contra as bandas", loc="left",
-                 fontsize=11, weight="bold")
+    ax.set_xlim(-0.14, 1.42)
+    ax.set_xticks([0, 0.5, 1])
+    ax.set_xticklabels(["piso", "meio da banda", "teto"], fontsize=8.6)
+    ax.set_ylim(len(ks) - 0.45, -0.75)
+    ax.legend(frameon=False, fontsize=8, loc="upper right", ncol=3)
+    ax.set_title("Onde cada indicador est\u00e1 dentro da sua banda",
+                 loc="left", fontsize=11, weight="bold")
 
 
 def g_custo(ax):
@@ -469,7 +507,7 @@ def g_detentores(ax):
 
 def g_colchao(ax):
     """Reserva e indice, com o prudencial."""
-    s_ = res[res.index >= "2023-06-30"]
+    s_ = res[res.index >= "2024-10-31"]
     x = pd.to_datetime(s_.index)
     ax.bar(x, s_["reserva_milhoes"] / 1000, width=20, color=AZUL, alpha=0.55,
            label="reserva de liquidez")
@@ -481,6 +519,9 @@ def g_colchao(ax):
     ax2.set_ylabel("meses de cobertura", color=BANDA)
     ax2.set_ylim(0, 12)
     ax.set_ylabel("R$ bi")
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([mes_pt(d) for d in x], fontsize=7.6, rotation=45,
+                       ha="right")
     ax.legend(frameon=False, fontsize=8, loc="upper left")
     ax2.legend(frameon=False, fontsize=8, loc="lower right")
     ax.set_title("Colchão de liquidez: %s bi e %s meses"
